@@ -1,4 +1,7 @@
-from fastapi import FastAPI
+import os
+import secrets
+
+from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
 from src.pipeline import run_pipeline
@@ -9,6 +12,15 @@ app = FastAPI(
     title="Energy Data Platform API",
     description="API exposing regional energy consumption and production data (RTE source, aggregated via dbt)."
 )
+
+
+def verify_token(x_pipeline_token: str = Header(default="")):
+    expected = os.environ.get("PIPELINE_TOKEN", "")
+    if not expected or not secrets.compare_digest(
+        x_pipeline_token.encode(), expected.encode()
+    ):
+        raise HTTPException(status_code=403, detail="Forbidden")
+
 
 app.mount("/static", StaticFiles(directory="api/static"), name="static")
 
@@ -58,7 +70,7 @@ def consumption_trend(region: str, start_date: str, end_date: str):
     return get_consumption_trend(region, start_date, end_date)
 
 
-@app.post("/internal/run-pipeline")
+@app.post("/internal/run-pipeline", dependencies=[Depends(verify_token)])
 def internal_run_pipeline():
     """Trigger the full pipeline run. Called by Cloud Scheduler."""
     return run_pipeline("data/raw/eco2mix-regional-cons-def.csv")

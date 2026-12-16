@@ -91,7 +91,8 @@ def test_consumption_trend_endpoint(mocker):
     assert response.json() == fake_result
 
 
-def test_internal_run_pipeline(mocker):
+def test_internal_run_pipeline(mocker, monkeypatch):
+    monkeypatch.setenv("PIPELINE_TOKEN", "test-token")
     pipeline_mock = mocker.patch(
         "api.main.run_pipeline",
         return_value={
@@ -100,7 +101,10 @@ def test_internal_run_pipeline(mocker):
             "final_row_count": 35132,
         },
     )
-    response = client.post("/internal/run-pipeline")
+    response = client.post(
+        "/internal/run-pipeline",
+        headers={"X-Pipeline-Token": "test-token"},
+    )
     assert response.status_code == 200
     assert response.json() == {
         "status": "success",
@@ -108,3 +112,11 @@ def test_internal_run_pipeline(mocker):
         "final_row_count": 35132,
     }
     pipeline_mock.assert_called_once()
+
+
+def test_internal_run_pipeline_without_token_is_forbidden(mocker, monkeypatch):
+    monkeypatch.setenv("PIPELINE_TOKEN", "test-token")
+    pipeline_mock = mocker.patch("api.main.run_pipeline")
+    response = client.post("/internal/run-pipeline")
+    assert response.status_code == 403
+    pipeline_mock.assert_not_called()
